@@ -1,0 +1,620 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CliniQ — Clinical Differential Question Generator</title>
+<!-- No external library needed - using direct fetch API -->
+<style>
+  /* ── Reset & base ── */
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #ffffff; --bg2: #f7f7f5; --bg3: #f0ede8;
+    --text: #1a1a1a; --text2: #5a5a5a; --text3: #8a8a8a;
+    --border: rgba(0,0,0,0.12); --border2: rgba(0,0,0,0.22);
+    --purple: #534AB7; --purple-light: #EEEDFE; --purple-mid: #7F77DD; --purple-dark: #3C3489;
+    --blue: #378ADD; --blue-light: #E6F1FB; --blue-dark: #0C447C;
+    --teal: #1D9E75; --teal-light: #E1F5EE; --teal-dark: #085041;
+    --amber: #BA7517; --amber-light: #FAEEDA; --amber-dark: #633806;
+    --red: #E24B4A; --red-light: #FCEBEB; --red-dark: #791F1F;
+    --radius: 8px; --radius-lg: 12px;
+  }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg2); color: var(--text); min-height: 100vh; }
+
+  /* ── Layout ── */
+  .app { max-width: 860px; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+  .header { margin-bottom: 2rem; padding-bottom: 1.25rem; border-bottom: 0.5px solid var(--border); }
+  .header h1 { font-size: 22px; font-weight: 600; color: var(--text); margin-bottom: 4px; }
+  .header p { font-size: 14px; color: var(--text2); }
+  .header-row { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+  .status-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #ccc; margin-right: 6px; }
+  .status-dot.connected { background: var(--teal); }
+  .status-dot.error { background: var(--red); }
+  .conn-status { font-size: 12px; color: var(--text3); display: flex; align-items: center; margin-top: 6px; }
+
+  /* ── Config banner ── */
+  .config-banner { background: var(--amber-light); border: 0.5px solid var(--amber); border-radius: var(--radius-lg); padding: 1.25rem; margin-bottom: 1.5rem; }
+  .config-banner h3 { font-size: 14px; font-weight: 600; color: var(--amber-dark); margin-bottom: 8px; }
+  .config-banner p { font-size: 13px; color: var(--amber-dark); margin-bottom: 10px; line-height: 1.5; }
+  .config-row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .config-input { flex: 1; min-width: 200px; font-size: 13px; padding: 7px 10px; border: 0.5px solid var(--amber); border-radius: var(--radius); background: #fff; color: var(--text); font-family: monospace; }
+  .config-input:focus { outline: none; border-color: var(--purple); }
+  .config-btn { padding: 7px 16px; border-radius: var(--radius); border: none; background: var(--amber); color: #fff; font-size: 13px; font-weight: 500; cursor: pointer; white-space: nowrap; }
+  .config-btn:hover { background: var(--amber-dark); }
+
+  /* ── Sections ── */
+  .section { margin-bottom: 1.5rem; }
+  .slabel { font-size: 11px; font-weight: 600; color: var(--text3); text-transform: uppercase; letter-spacing: .07em; margin-bottom: 8px; }
+
+  /* ── Chips ── */
+  .chips { display: flex; flex-wrap: wrap; gap: 7px; }
+  .chip { padding: 5px 13px; border-radius: 20px; border: 0.5px solid var(--border2); font-size: 13px; color: var(--text2); cursor: pointer; background: var(--bg); user-select: none; transition: all .12s; }
+  .chip:hover { color: var(--text); border-color: rgba(0,0,0,.35); }
+  .chip.on-ref { background: var(--blue-light); border-color: var(--blue); color: var(--blue-dark); }
+  .chip.on-feat { background: var(--purple-light); border-color: var(--purple-mid); color: var(--purple-dark); }
+
+  /* ── Age buttons ── */
+  .age-row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .abtn { padding: 5px 16px; border-radius: 20px; border: 0.5px solid var(--border2); font-size: 13px; color: var(--text2); cursor: pointer; background: var(--bg); transition: all .12s; }
+  .abtn.on { background: var(--teal-light); border-color: var(--teal); color: var(--teal-dark); font-weight: 500; }
+
+  /* ── Buttons ── */
+  .btn-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 1.5rem; }
+  .btn { padding: 8px 20px; border-radius: var(--radius); border: 0.5px solid var(--border2); font-size: 13px; font-weight: 500; cursor: pointer; background: var(--bg); color: var(--text); transition: all .12s; }
+  .btn:hover { background: var(--bg3); }
+  .btn.pri { background: var(--purple); border-color: var(--purple); color: #fff; }
+  .btn.pri:hover { background: var(--purple-dark); }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+
+  /* ── Divider ── */
+  hr { border: none; border-top: 0.5px solid var(--border); margin: 1.5rem 0; }
+
+  /* ── Output ── */
+  .sec-head { font-size: 11px; font-weight: 600; color: var(--text3); text-transform: uppercase; letter-spacing: .07em; margin: 1.75rem 0 8px; display: flex; align-items: center; gap: 8px; }
+  .sec-head::after { content: ''; flex: 1; border-top: 0.5px solid var(--border); }
+
+  /* ── Cards ── */
+  .card { background: var(--bg); border: 0.5px solid var(--border); border-radius: var(--radius-lg); padding: 1rem 1.25rem; margin-bottom: 10px; }
+  .card.c-ref { border-color: #85B7EB; }
+  .card.c-flag { border-color: #EF9F27; }
+  .card.c-risk { border-color: #F09595; }
+  .card-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
+  .badge { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 10px; white-space: nowrap; }
+  .b-ref { background: var(--blue-light); color: var(--blue-dark); }
+  .b-flag { background: var(--amber-light); color: var(--amber-dark); }
+  .b-diff { background: var(--teal-light); color: var(--teal-dark); }
+  .b-risk { background: var(--red-light); color: var(--red-dark); }
+  .ctitle { font-size: 14px; font-weight: 500; color: var(--text); }
+  .cdesc { font-size: 12px; color: var(--text2); margin-bottom: 8px; line-height: 1.55; }
+  .custom-tag { font-size: 11px; color: var(--teal); font-weight: 500; margin-left: auto; }
+  .saving-tag { font-size: 11px; color: var(--text3); margin-left: auto; }
+
+  /* ── Questions ── */
+  .qlist { list-style: none; }
+  .qitem { display: flex; align-items: flex-start; gap: 6px; padding: 4px 0; border-bottom: 0.5px solid var(--border); }
+  .qitem:last-child { border-bottom: none; }
+  .qarrow { font-size: 13px; font-weight: 600; padding-top: 5px; flex-shrink: 0; color: var(--purple-mid); }
+  .c-ref .qarrow { color: var(--blue); }
+  .c-flag .qarrow { color: var(--amber); }
+  .c-risk .qarrow { color: var(--red); }
+  .qtext { font-size: 13px; color: var(--text2); line-height: 1.55; flex: 1; padding-top: 4px; }
+  .qedit { font-size: 13px; color: var(--text); line-height: 1.55; flex: 1; border: 0.5px solid var(--purple-mid); border-radius: 6px; padding: 4px 8px; background: var(--bg2); resize: none; font-family: inherit; min-height: 34px; width: 100%; }
+  .qedit:focus { outline: none; border-color: var(--purple); }
+  .qbtns { display: flex; flex-direction: column; gap: 3px; flex-shrink: 0; opacity: 0; transition: opacity .15s; }
+  .qitem:hover .qbtns { opacity: 1; }
+  .qbtn { background: none; border: none; cursor: pointer; font-size: 12px; color: var(--text3); padding: 2px 6px; border-radius: 4px; line-height: 1.4; white-space: nowrap; }
+  .qbtn:hover { background: var(--bg3); color: var(--text); }
+  .qbtn.del:hover { color: var(--red-dark); background: var(--red-light); }
+
+  /* ── Add question ── */
+  .add-row { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+  .add-input { flex: 1; font-size: 13px; border: 0.5px dashed var(--border2); border-radius: var(--radius); padding: 6px 10px; background: transparent; color: var(--text); font-family: inherit; }
+  .add-input:focus { outline: none; border-color: var(--purple); border-style: solid; }
+  .add-input::placeholder { color: var(--text3); }
+  .add-btn { font-size: 12px; padding: 5px 12px; border-radius: var(--radius); border: 0.5px solid var(--border2); background: var(--bg); color: var(--text2); cursor: pointer; white-space: nowrap; }
+  .add-btn:hover { background: var(--bg3); color: var(--text); }
+
+  /* ── Toolbar ── */
+  .toolbar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; flex-wrap: wrap; gap: 8px; }
+  .tag-list { font-size: 12px; color: var(--text2); max-width: 70%; line-height: 1.6; }
+  .pbtn { padding: 6px 16px; border-radius: var(--radius); border: 0.5px solid var(--border2); background: var(--bg); font-size: 13px; color: var(--text2); cursor: pointer; }
+  .pbtn:hover { background: var(--bg3); }
+
+  /* ── Notices ── */
+  .hint { font-size: 12px; color: var(--text2); margin-bottom: 1rem; padding: 8px 12px; border-radius: var(--radius); background: var(--bg3); border: 0.5px solid var(--border); }
+  .empty { font-size: 14px; color: var(--text2); font-style: italic; padding: .5rem 0; }
+  .manage-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 14px; border-radius: var(--radius-lg); border: 0.5px solid var(--border); background: var(--bg3); margin-bottom: 1.5rem; font-size: 13px; color: var(--text2); }
+  .saved-count { font-size: 12px; font-weight: 600; color: var(--teal); }
+
+  /* ── Print ── */
+  @media print {
+    body { background: #fff; }
+    .header-row .conn-status, .config-banner, .section, .btn-row, .hint, .manage-bar,
+    .qbtns, .add-row, .toolbar .tag-list, .pbtn { display: none !important; }
+    .card { break-inside: avoid; border: 1px solid #ccc !important; margin-bottom: 12px; }
+    .card.c-flag { border: 1.5px solid #EF9F27 !important; }
+    .card.c-ref { border: 1.5px solid #85B7EB !important; }
+    .card.c-risk { border: 1.5px solid #F09595 !important; }
+    .qitem { border-bottom: 0.5px solid #eee !important; }
+    .qedit { border: none !important; background: transparent !important; padding: 0 !important; }
+    .app { padding: 1rem; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- Header -->
+  <div class="header">
+    <div class="header-row">
+      <div>
+        <h1>CliniQ — Clinical Differential Question Generator</h1>
+        <p>Generate structured interview questions for ASD and differential diagnosis assessment</p>
+      </div>
+      <div>
+        <div class="conn-status"><span class="status-dot" id="dot"></span><span id="conn-label">Connecting…</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Config banner (shown until Supabase is configured) -->
+  <div class="config-banner" id="config-banner">
+    <h3>Database setup required</h3>
+    <p>Enter your Supabase URL and Anon Key to connect your team's shared question database. These are saved in this browser only.</p>
+    <div style="margin-bottom:8px;">
+      <label style="font-size:12px;font-weight:600;color:var(--amber-dark);display:block;margin-bottom:4px;">Supabase Project URL</label>
+      <input class="config-input" id="cfg-url" placeholder="https://xxxxx.supabase.co" style="width:100%;margin-bottom:8px;" />
+    </div>
+    <div style="margin-bottom:12px;">
+      <label style="font-size:12px;font-weight:600;color:var(--amber-dark);display:block;margin-bottom:4px;">Anon Key</label>
+      <input class="config-input" id="cfg-key" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9…" style="width:100%;margin-bottom:8px;" />
+    </div>
+    <button id="connect-btn" style="padding:10px 24px;background:var(--amber);border:none;border-radius:8px;color:#fff;font-size:14px;font-weight:600;cursor:pointer;width:100%;font-family:inherit;" onclick="saveConfig()">Connect to database</button>
+    <div id="conn-progress" style="margin-top:10px;font-size:13px;color:var(--amber-dark);min-height:20px;"></div>
+    <p style="margin-top:8px;font-size:12px;">Already configured? <a href="#" onclick="clearConfig()" style="color:var(--amber-dark);">Reset connection</a></p>
+  </div>
+
+  <!-- Manage bar -->
+  <div class="manage-bar" id="manage-bar" style="display:none;">
+    <span>Shared edits:</span>
+    <span class="saved-count" id="saved-count">Loading…</span>
+    <button class="btn" onclick="resetToDefaults()" style="font-size:12px;padding:4px 10px;margin-left:auto;">Reset all to defaults</button>
+    <button class="btn" onclick="showConfig()" style="font-size:12px;padding:4px 10px;">Change database</button>
+  </div>
+
+  <!-- Controls -->
+  <div class="section">
+    <div class="slabel">Age group</div>
+    <div class="age-row" id="age-row"></div>
+  </div>
+
+  <div class="section">
+    <div class="slabel">Referral concern — what has the client come in for?</div>
+    <div class="chips" id="ref-chips"></div>
+  </div>
+
+  <hr>
+
+  <div class="section">
+    <div class="slabel">Presenting features observed in session — select all that apply</div>
+    <div class="chips" id="feat-chips"></div>
+  </div>
+
+  <div class="btn-row">
+    <button class="btn pri" id="gen-btn" onclick="generate()">Generate questions</button>
+    <button class="btn" onclick="clearAll()">Clear all</button>
+  </div>
+
+  <div id="output"></div>
+</div>
+
+<script>
+// ════════════════════════════════════════════════════════════
+// CONFIG & DIRECT FETCH API (no external library)
+// ════════════════════════════════════════════════════════════
+const LOCALSTORAGE_KEY = 'cliniq_supabase_config';
+let SB_URL = null;
+let SB_KEY = null;
+
+function setProgress(msg) {
+  const el = document.getElementById('conn-progress');
+  if (el) el.textContent = msg;
+}
+
+function saveConfig() {
+  alert("Button clicked — saveConfig is running");
+  const url = document.getElementById('cfg-url').value.trim();
+  const key = document.getElementById('cfg-key').value.trim();
+  if (!url || !key) { alert('Please enter both your Supabase URL and Anon Key.'); return; }
+  if (!url.startsWith('https://')) { alert('Your Supabase URL should start with https://'); return; }
+  if (!key.startsWith('eyJ')) { alert('Your Anon Key should start with eyJ — please check and try again.'); return; }
+  const btn = document.getElementById('connect-btn');
+  if (btn) { btn.textContent = 'Connecting…'; btn.disabled = true; }
+  setProgress('Connecting…');
+  localStorage.setItem(LOCALSTORAGE_KEY, JSON.stringify({ url, key }));
+  connectDB(url, key).finally(() => {
+    if (btn) { btn.textContent = 'Connect to database'; btn.disabled = false; }
+  });
+}
+
+function clearConfig() {
+  localStorage.removeItem(LOCALSTORAGE_KEY);
+  SB_URL = null; SB_KEY = null;
+  location.reload();
+}
+
+function showConfig() {
+  document.getElementById('config-banner').style.display = '';
+  document.getElementById('manage-bar').style.display = 'none';
+}
+
+// ── Direct REST API calls — no library needed ──────────────
+async function sbFetch(path, options = {}) {
+  const res = await fetch(SB_URL + '/rest/v1/' + path, {
+    ...options,
+    headers: {
+      'apikey': SB_KEY,
+      'Authorization': 'Bearer ' + SB_KEY,
+      'Content-Type': 'application/json',
+      'Prefer': options.prefer || '',
+      ...(options.headers || {})
+    }
+  });
+  const text = await res.text();
+  let data = null;
+  try { data = text ? JSON.parse(text) : null; } catch(e) { data = text; }
+  if (!res.ok) return { data: null, error: { message: (data && data.message) || (data && data.error) || ('HTTP ' + res.status), code: res.status, raw: data } };
+  return { data, error: null };
+}
+
+async function connectDB(url, key) {
+  SB_URL = url.replace(/\/$/, '');
+  SB_KEY = key;
+  try {
+    setProgress('Testing connection…');
+    const { data, error } = await sbFetch('question_edits?select=card_key&limit=1');
+    if (error) {
+      SB_URL = null; SB_KEY = null;
+      setProgress('');
+      if (error.code === 401 || (error.raw && error.raw.code === 'PGRST301')) {
+        setStatus('error', 'Invalid Anon Key');
+        alert('The Anon Key was not accepted by Supabase.
+
+Please go to:
+Supabase project → Settings (gear) → API
+
+And copy the "anon / public" key again.');
+      } else if (error.code === 404 || (error.raw && error.raw.code === '42P01')) {
+        setStatus('error', 'Table not found');
+        alert('Connected to Supabase but the question_edits table does not exist.
+
+Please:
+1. Go to your Supabase project
+2. Click SQL Editor
+3. Click New Query
+4. Paste and run the SQL from Step 3.2 of the setup guide');
+      } else if (String(error.code) === '0' || error.message.includes('Failed to fetch') || error.message.includes('NetworkError')) {
+        setStatus('error', 'Cannot reach Supabase');
+        alert('Cannot reach your Supabase project.
+
+Please check:
+• Your Project URL is correct (copy it fresh from Supabase → Settings → API)
+• Your internet connection is working');
+      } else {
+        setStatus('error', 'Error ' + error.code);
+        alert('Connection error:
+
+' + error.message + '
+
+Code: ' + error.code + '
+
+Please check your URL and Anon Key are both copied correctly from Supabase → Settings → API.');
+      }
+      return;
+    }
+    // Success
+    setProgress('');
+    setStatus('connected', 'Connected — edits shared with team');
+    document.getElementById('config-banner').style.display = 'none';
+    document.getElementById('manage-bar').style.display = '';
+    await loadAllEdits();
+    updateSavedCount();
+  } catch(e) {
+    SB_URL = null; SB_KEY = null;
+    setProgress('');
+    setStatus('error', 'Could not connect');
+    alert('Could not connect.
+
+Error: ' + e.message + '
+
+If you see "Failed to fetch", your Supabase URL may be wrong. Copy it fresh from:
+Supabase project → Settings → API → Project URL');
+  }
+}
+
+// ════════════════════════════════════════════════════════════
+// SHARED EDIT STORE (direct REST)
+// ════════════════════════════════════════════════════════════
+let editCache = {};
+
+async function loadAllEdits() {
+  if (!SB_URL) return;
+  const { data, error } = await sbFetch('question_edits?select=card_key,questions');
+  if (error) { console.error('loadAllEdits error:', error); return; }
+  editCache = {};
+  (data || []).forEach(row => { editCache[row.card_key] = row.questions; });
+}
+
+async function saveEdit(cardKey, questions) {
+  if (!SB_URL) return;
+  const { error } = await sbFetch('question_edits', {
+    method: 'POST',
+    prefer: 'resolution=merge-duplicates',
+    headers: { 'Prefer': 'resolution=merge-duplicates,return=minimal' },
+    body: JSON.stringify({ card_key: cardKey, questions: questions, updated_at: new Date().toISOString() })
+  });
+  if (!error) {
+    editCache[cardKey] = questions;
+    updateSavedCount();
+  } else {
+    console.error('saveEdit error:', error);
+  }
+}
+
+async function deleteEdit(cardKey) {
+  if (!SB_URL) return;
+  await sbFetch('question_edits?card_key=eq.' + encodeURIComponent(cardKey), { method: 'DELETE' });
+  delete editCache[cardKey];
+  updateSavedCount();
+}
+
+function cardKey(title, ageK) {
+  return title.toLowerCase().replace(/[^a-z0-9]/g, '_') + '__' + ageK;
+}
+
+function getEffectiveQuestions(title, defaultQs) {
+  const k = cardKey(title, ageKey());
+  return editCache[k] ? [...editCache[k]] : [...defaultQs];
+}
+
+function updateSavedCount() {
+  const n = Object.keys(editCache).length;
+  const el = document.getElementById('saved-count');
+  if (!el) return;
+  el.textContent = n ? `${n} card${n===1?'':'s'} customised across team` : 'None — using defaults';
+  el.style.color = n ? 'var(--teal)' : 'var(--text3)';
+}
+
+async function resetToDefaults() {
+  if (!confirm('Reset ALL shared questions to defaults? This affects your entire team and cannot be undone.')) return;
+  if (!SB_URL) return;
+  await sbFetch('question_edits?card_key=neq.__never__', { method: 'DELETE' });
+  editCache = {};
+  updateSavedCount();
+  if (cardData.length) generate();
+}
+
+// ════════════════════════════════════════════════════════════
+// DATA
+// ════════════════════════════════════════════════════════════
+const AGES = ["Child (3–12)", "Adolescent (13–17)", "Adult (18+)"];
+let age = "Adult (18+)";
+const REFS = ["ASD","ADHD","Depression","Anxiety","PTSD / trauma","OCD","Eating disorder","Psychosis","Personality disorder","Learning difficulties","Behavioural concerns","Burnout","Giftedness"];
+const FEATS = ["Social difficulties","Communication differences","Sensory sensitivities","Repetitive behaviours / rituals","Restricted interests","Emotional dysregulation","Inattention / distractibility","Hyperactivity / impulsivity","Executive function difficulties","Anxiety / worry","Low mood / depression","Trauma history","Sleep difficulties","Eating difficulties","Alexithymia","Rigid thinking / inflexibility","Meltdowns / shutdowns","Masking / camouflaging","Language delays","Motor difficulties","Learning difficulties","Substance use","Psychotic features","Dissociation"];
+let selRef = new Set(), selFeat = new Set(), cardData = [];
+
+const REF_Q = {
+  "ASD":{title:"ASD — referral questions",q:{child:["What first led you to seek an ASD assessment — school, GP, or your own observation?","How long have you had concerns, and what specific behaviours prompted the referral?","Has your child had any previous developmental or psychological assessment?","How are difficulties presenting at school versus at home?","Are there family members with ASD or similar traits?"],adolescent:["What prompted the referral for ASD assessment at this point in time?","Have you always felt different from peers, or has this become more noticeable recently?","Have you read about ASD and felt it resonated — what specifically?","Have you had any previous assessments or diagnoses?","Is there a family history of ASD or similar presentations?"],adult:["What led you to seek an ASD assessment, and why now?","Were there difficulties in childhood that went unrecognised — socially, academically, or behaviourally?","Have you read about ASD or had someone suggest it might fit your experience?","Have you had any previous psychological or psychiatric assessments?","Is there a family history of ASD, ADHD, or related presentations?"]}},
+  "ADHD":{title:"ADHD — referral questions",q:{child:["Who raised the concern about ADHD — school, GP, or family?","Are difficulties with attention present across settings, or mainly at school?","Was there a particular event or feedback that prompted the referral now?","Has your child had a previous ADHD assessment or trial of medication?","Are there family members with ADHD?"],adolescent:["What has been the main impact of attention difficulties — school, relationships, home?","Have you always struggled with focus, or has it worsened at a particular stage?","Have you tried any strategies — medication, structure, supports — and how have they worked?","Has a GP or psychiatrist been involved, and has medication been discussed?","Is there a family history of ADHD?"],adult:["What is the primary impact of attention difficulties — work, relationships, self-management?","Were there signs of ADHD in childhood that weren't picked up at the time?","Have you tried medication or other interventions, and what was the effect?","Is there a family history of ADHD?","Are you seeking this assessment for self-understanding, workplace accommodations, or access to medication?"]}},
+  "Depression":{title:"Depression — referral questions",q:{child:["When did you first notice a change in your child's mood or behaviour?","Has your child expressed feelings of sadness, hopelessness, or worthlessness?","Have there been changes in appetite, sleep, or withdrawal from previously enjoyed activities?","Has your child said anything concerning about self-harm or not wanting to be here?","Were there identifiable stressors around the time symptoms began?"],adolescent:["How long have you been feeling this way, and was there a particular trigger or did it come on gradually?","How is your mood affecting your day-to-day functioning — school, friendships, activities?","Have you had thoughts of harming yourself or not wanting to be alive?","Have you tried anything to help — therapy, medication, lifestyle changes?","Has anyone in your family experienced depression?"],adult:["How long have you been experiencing low mood, and has this been continuous or episodic?","Can you distinguish between your current presentation and your baseline — what is different?","Have you experienced previous episodes of depression, and how were they managed?","Have you had thoughts of self-harm or suicide?","Is there a family history of depression or bipolar disorder?"]}},
+  "Anxiety":{title:"Anxiety — referral questions",q:{child:["What does your child's anxiety look like — avoidance, physical complaints, crying, clinging?","Are there specific triggers, or is the anxiety more pervasive?","How much is anxiety limiting your child's participation in school or activities?","Has your child received any previous support or treatment for anxiety?","Is there a family history of anxiety?"],adolescent:["What does your anxiety feel like — is it physical, mental, or both?","Are there specific situations you avoid because of anxiety?","How long have you been experiencing anxiety, and has it changed over time?","Have you had any support or treatment — therapy, medication — and what helped?","Is there a family history of anxiety?"],adult:["How would you characterise your anxiety — generalised worry, social anxiety, panic, specific phobia, or a mix?","What is the functional impact — work, relationships, daily activities?","How long have you experienced anxiety at this level?","What have you tried — therapy, medication, self-management — and with what effect?","Is there a family history of anxiety or related difficulties?"]}},
+  "PTSD / trauma":{title:"PTSD / trauma — referral questions",q:{child:["Are you able to share the nature of the experience that led to the referral, at a general level?","When did difficulties begin in relation to the traumatic experience?","Is your child currently safe — is the source of trauma ongoing?","How is your child managing at school and in relationships since the experience?","Has your child had any previous trauma-focused support?"],adolescent:["Are you comfortable sharing, in general terms, what brought you here today?","How long ago did the experience occur, and when did the current symptoms start?","Are you currently safe?","Are there particular triggers that bring on strong reactions?","Have you received any support since the experience?"],adult:["Can you give me a general sense of the experience that led to this referral — you don't need to share detail you're not ready for?","Are you currently safe?","How long have you been experiencing the current symptoms, and have they been continuous or episodic?","Have you received trauma-focused therapy previously — EMDR, CPT, trauma-focused CBT?","How are the symptoms affecting your day-to-day functioning and relationships?"]}},
+  "OCD":{title:"OCD — referral questions",q:{child:["Can you describe the rituals or compulsions your child engages in?","How much time per day do the compulsions take up?","Does your child recognise the thoughts or behaviours as excessive, or do they feel completely rational?","Has your child had ERP or any OCD-specific treatment?","Is there a family history of OCD or anxiety?"],adolescent:["Can you walk me through what a typical day looks like with OCD — what thoughts come up, and what you do in response?","How much time do obsessions and compulsions take up in your day?","Do you recognise the obsessions as excessive, or do they feel like genuine risks?","Have you had ERP or CBT for OCD before?","Are there themes to the obsessions — contamination, harm, symmetry, intrusive thoughts?"],adult:["Can you describe the content of your obsessions and the compulsions you use to manage them?","How much of your day is consumed by obsessions and compulsions?","Do you have insight that the obsessions are disproportionate, or do they feel genuinely threatening?","Have you had ERP previously, and if so what was the outcome?","Are there themes — contamination, harm, intrusive thoughts, symmetry — that dominate?"]}},
+  "Eating disorder":{title:"Eating disorder — referral questions",q:{child:["What has the eating pattern looked like — restriction, selectivity, fear of choking?","How long has eating been a concern, and has it changed over time?","Is weight loss or failure to gain weight a current physical concern?","Has your child seen a GP or paediatrician regarding eating?","Are there sensory components to food avoidance, or is it fear or body image related?"],adolescent:["Can you tell me about your relationship with food — what does eating typically look like for you?","How are you feeling about your body at the moment?","Has a GP been involved — has your physical health been checked recently?","Have you had any support or treatment for eating difficulties before?","Are there behaviours around food — restriction, purging, rigid rules — that are causing distress?"],adult:["Can you describe your current relationship with food and eating?","Are there particular behaviours — restriction, purging, bingeing, rigid rules — that are present?","Has your GP assessed your physical health recently?","Have you had previous treatment for an eating disorder?","How is the eating difficulty affecting your daily functioning, relationships, and quality of life?"]}},
+  "Psychosis":{title:"Psychosis — referral questions",q:{child:["What specific behaviours or experiences prompted the referral?","Is your child currently able to distinguish what is real?","Has there been a sudden change in functioning — at school, socially, or at home?","Has your child had any contact with a paediatrician or child psychiatrist?","Is there a family history of psychosis or bipolar disorder?"],adolescent:["Have you been experiencing things that others around you don't seem to notice — voices, visions, unusual beliefs?","How long have these experiences been happening?","Have you been in contact with a psychiatrist or mental health team?","Have you used any substances around the time these experiences started?","Is there a family history of psychosis?"],adult:["Can you describe the experiences that led to this referral?","Have you had contact with a psychiatrist or been hospitalised for mental health reasons?","Are you currently taking any antipsychotic or mood-stabilising medication?","Is there a family history of psychosis or bipolar disorder?","Have substances played a role — were any experiences preceded by substance use?"]}},
+  "Personality disorder":{title:"Personality — referral questions",q:{child:[],adolescent:["Have you or a previous clinician considered how your personality style might be contributing to your difficulties?","How stable does your sense of self feel — does it shift depending on who you're with?","What does your relationship with your emotions look like — manageable or overwhelming?","Have you had previous psychological support, and what has helped or not helped?","How are your closest relationships functioning at the moment?"],adult:["Has a previous clinician raised the possibility of a personality disorder, and how did that land for you?","How would you describe your sense of identity — does it feel stable, or does it shift?","What do your closest relationships look like — are there recurring patterns?","Have you had DBT, schema therapy, or other personality-focused treatment?","How are you functioning day-to-day — work, relationships, self-care?"]}},
+  "Learning difficulties":{title:"Learning difficulties — referral questions",q:{child:["Which areas of learning have been most challenging — reading, writing, maths, or across the board?","At what age or stage did difficulties become apparent?","Has your child had school-based assessments or support plans?","Has previous cognitive or educational testing been completed?","How is the learning difficulty affecting your child's confidence and wellbeing?"],adolescent:["Which areas of learning have always been harder — reading, writing, processing speed, maths?","Have you had any previous testing — at school or through a psychologist?","What supports have been put in place, and have they helped?","How are the learning difficulties affecting your schooling and how you feel about yourself academically?","Are you seeking this assessment for support, accommodations, or self-understanding?"],adult:["What areas of cognitive functioning feel most uneven or effortful?","Were there learning difficulties in childhood that were recognised or unrecognised?","Have you had previous cognitive or neuropsychological assessment?","Are you seeking this assessment for workplace accommodations or personal understanding?","How do the difficulties affect your current work and daily functioning?"]}},
+  "Behavioural concerns":{title:"Behavioural concerns — referral questions",q:{child:["Can you describe the behaviours that prompted the referral — frequency, intensity, and context?","When did the behaviours first emerge, and have they escalated?","Are behaviours occurring across settings, or specific to home, school, or particular relationships?","What has been tried to manage the behaviours, and what effect has that had?","Is there a known stressor or change that coincided with onset or escalation?"],adolescent:["Can you tell me about what's been happening that led to this referral?","How do you understand your own behaviour — what do you think drives it?","Are there particular situations that consistently lead to difficulties?","How have the behaviours affected your relationships and situation at school or home?","Is there anything you feel others haven't fully understood about why this is happening?"],adult:["Can you describe the behaviours or patterns that led to this referral?","How do you understand what drives these patterns?","Have there been consequences — legal, relational, occupational — as a result?","What has been tried previously — therapy, medication, other supports?","Are there particular contexts or relationships where difficulties are most pronounced?"]}},
+  "Burnout":{title:"Burnout — referral questions",q:{child:[],adolescent:["Can you describe what running on empty has looked like for you recently?","Is there a period of sustained pressure — academically, socially, or at home — that preceded this?","What have you had to give up or withdraw from as a result of how you're feeling?","How much of your current state do you think is about masking or managing social expectations?","What would recovery look like for you — what do you need?"],adult:["Can you describe what led up to this point — was there a period of sustained high demand?","Have you had to significantly reduce functioning — work, social, self-care — as a result?","How much of the burnout do you attribute to work, social demands, masking, or a combination?","Have you experienced burnout before, and how did you recover?","What does your support system look like — are there people who understand what you're going through?"]}},
+  "Giftedness":{title:"Giftedness — referral questions",q:{child:["What prompted the referral — school recognition, parent observation, or social difficulties?","In which areas is your child advanced — verbal, mathematical, creative, or across the board?","How is your child managing socially — do they connect with same-age peers?","Is there asynchrony between intellectual and emotional or social maturity?","Is the referral for educational placement, understanding, or to rule out twice-exceptionality?"],adolescent:["How do you feel about being intellectually different from many of your peers?","Are you finding that your educational environment is meeting your needs?","Do you experience social difficulties that you think might be linked to thinking differently?","Are there areas of intense interest that dominate your attention?","Is the assessment for educational purposes, self-understanding, or both?"],adult:["What prompted the referral — self-referral, employer, or clinician recommendation?","Are you seeking to understand a profile that has felt unusual or out of step across your life?","Have you experienced social or occupational difficulties that feel linked to thinking differently?","Is there a concern about twice-exceptionality — giftedness alongside ASD, ADHD, or learning difficulties?","What are you hoping to get out of this assessment?"]}}
+};
+
+const FLAGS = [
+  {refs:["ASD","ADHD","Burnout"],feats:["Masking / camouflaging","Emotional dysregulation","Meltdowns / shutdowns","Low mood / depression"],title:"Autistic burnout risk",rationale:"Masking combined with emotional dysregulation suggests possible burnout from sustained social and cognitive effort.",q:{child:["Does your child seem to crash after school or social events — needing significant downtime?","Have teachers commented your child holds it together at school but falls apart at home?","Has there been a noticeable deterioration in your child's capacity over recent months?"],adolescent:["Do you feel like you've been running on empty — going through the motions without actually being present?","Has there been a point where you just couldn't keep up the social performance anymore?","What has dropped away — things you used to manage that you can no longer sustain?"],adult:["Have you experienced a period where your capacity to function socially, occupationally, or at home has significantly declined?","Was this preceded by a long period of high demand — masking, performing, or pushing through?","What does your current recovery capacity look like — are you able to restore, or does rest not help?"]}},
+  {refs:["ASD","ADHD","Depression","Anxiety","Burnout"],feats:["Alexithymia","Emotional dysregulation","Low mood / depression","Anxiety / worry"],title:"Alexithymia and emotion identification",rationale:"Difficulty identifying or describing emotions may mask mood or anxiety presentations and complicate self-report.",q:{child:["Does your child struggle to name how they're feeling, or describe emotions as physical sensations?","Does your child tend to act on emotions rather than talk about them?","Can your child recognise emotions in others — in faces, tone of voice?"],adolescent:["When you feel distressed, can you usually identify what emotion you're experiencing, or does it feel more like a physical feeling?","Do you find it easier to describe what's happening in your body than what you're feeling emotionally?","Has anyone suggested you seem emotionally flat or hard to read, even when you're struggling internally?"],adult:["When you're distressed, can you identify the specific emotion — or does it register more as a physical or somatic experience?","Do you find it difficult to describe your emotional state to others, even when you're clearly affected?","Has difficulty identifying your own emotions created challenges in relationships or accessing support?"]}},
+  {refs:["ASD","ADHD"],feats:["Inattention / distractibility","Restricted interests","Sensory sensitivities","Executive function difficulties"],title:"ASD vs ADHD differentiation",rationale:"Inattention and executive difficulties appear in both ASD and ADHD — key differentiators include hyperfocus profile, sensory involvement, and social motivation.",q:{child:["Can your child focus intensely on preferred activities for extended periods, even if they struggle to attend in other contexts?","Is the inattention consistent across all activities, or only those without intrinsic interest?","Does your child avoid social situations because they're uninteresting, or because they're overwhelming?"],adolescent:["Is there a qualitative difference in your attention between things that interest you and things that don't — like completely different states?","When you lose focus, is it because your mind wanders, or because the task holds no value to you at all?","Do you find social situations difficult because they're confusing and unpredictable, or just because they're boring?"],adult:["Do you experience hyperfocus — complete absorption in a topic of interest — alongside the attention difficulties?","Is your inattention better understood as inconsistent attention driven by interest, rather than inability to attend?","Is your avoidance of social situations motivated by sensory or communication difficulty, or by preference and boredom?"]}},
+  {refs:["PTSD / trauma","ASD","Depression","Personality disorder"],feats:["Trauma history","Dissociation","Emotional dysregulation","Social difficulties"],title:"Trauma vs neurodevelopmental features",rationale:"Trauma and ASD share overlapping features — social withdrawal, emotional dysregulation, and hypervigilance — requiring careful differentiation.",q:{child:["Were the social and emotional difficulties present before any identified traumatic experience, or did they emerge after?","Does your child show hypervigilance specifically around certain people or places, or more broadly across environments?","Is there a developmental history that predates any trauma exposure?"],adolescent:["Looking back, were any of these difficulties present before the experiences that led to this referral?","Do you feel on edge in most situations, or mainly in situations that remind you of what happened?","Do you feel emotionally numb generally, or is it more that you shut down in specific circumstances?"],adult:["Were the social, emotional, or sensory difficulties present from early childhood, before any trauma exposure?","Is your emotional dysregulation pervasive across contexts, or predominantly triggered by trauma-related cues?","Have previous therapists or assessors noted features consistent with a developmental profile alongside trauma?"]}},
+  {refs:["Anxiety","OCD","ASD"],feats:["Rigid thinking / inflexibility","Repetitive behaviours / rituals","Anxiety / worry","Sensory sensitivities"],title:"OCD vs ASD rigidity",rationale:"Distinguishing anxiety-driven compulsions from ASD-driven sameness-seeking is critical for treatment planning.",q:{child:["Do the rituals seem to bring your child comfort and predictability, or do they cause distress in themselves?","Does your child resist the ritual internally, or do they do it willingly because it feels necessary?","Is there a specific feared consequence your child is trying to prevent, or is it more about things feeling right?"],adolescent:["When you engage in rituals or follow routines, does it feel like you want to, or like you have to even when you'd rather not?","Is there a specific bad outcome you're trying to prevent, or is it more that things feel wrong if the routine doesn't happen?","Do the rituals ease anxiety, or are they a source of anxiety in themselves?"],adult:["Do your routines feel ego-syntonic — a natural and welcome part of how you operate — or ego-dystonic and intrusive?","Is the function of the ritual to prevent a feared outcome, or to achieve a sense of order or completeness?","Would you be distressed by the ritual itself if uninterrupted, or only when external factors disrupt it?"]}},
+  {refs:["Depression","Burnout","Personality disorder","Anxiety"],feats:["Low mood / depression","Emotional dysregulation","Masking / camouflaging","Trauma history"],title:"Mood episode vs reactive state",rationale:"Distinguishing a depressive episode from burnout-related collapse or trauma-reactive states has direct treatment implications.",q:{child:["Is the low mood consistent across all settings and relationships, or is it context-dependent?","Has your child's baseline mood always been lower, or is this a change from a previous functional level?","Are there moments of genuine enjoyment or brightening, even briefly?"],adolescent:["Is there anything that temporarily lifts your mood — even slightly — or does nothing make a difference at the moment?","Has this always been how you've felt, or is this different from your usual baseline?","Do you notice your mood is worse in specific contexts — social demands, school — or is it pervasive?"],adult:["Can you describe your premorbid baseline — how you generally felt before this period?","Is the low mood pervasive and unresponsive to positive events, or does it fluctuate in response to circumstances?","Does removing high-demand stressors — social, occupational — result in any meaningful improvement?"]}},
+  {refs:["Psychosis","ASD","ADHD"],feats:["Psychotic features","Dissociation","Social difficulties","Language delays"],title:"Psychosis vs ASD thought differences",rationale:"Idiosyncratic thinking, unusual speech, and social withdrawal occur in both ASD and psychosis — onset, course, and phenomenology help differentiate.",q:{child:["Has there been a clear change from a previous level of functioning, or have these features always been present?","Does your child describe experiences — hearing voices, seeing things — or are these inferred from behaviour?","Is there a family history of psychotic illness?"],adolescent:["Have you had experiences of hearing or seeing things others around you don't notice?","Has there been a period when things felt unreal — either you or the world around you?","Did these experiences begin suddenly, or have unusual perceptions or thoughts always been part of how you experience things?"],adult:["Do you experience perceptions — voices, visions — that others cannot verify?","Is there a quality of these experiences being imposed from outside, or do they feel like they originate from you?","When did these experiences begin, and was there a prodromal period of social withdrawal or decline in functioning?"]}},
+  {refs:["ASD","ADHD","Depression","Anxiety","Burnout"],feats:["Sleep difficulties","Sensory sensitivities","Emotional dysregulation","Anxiety / worry"],title:"Sleep — bidirectional impact",rationale:"Sleep disruption is both a symptom and amplifier of most presentations — understanding the pattern helps identify drivers.",q:{child:["Does your child have difficulty falling asleep, staying asleep, or both?","Are sensory factors — light, sound, temperature, texture — involved in sleep difficulties?","How does poor sleep affect your child's regulation, sensory threshold, and behaviour the following day?"],adolescent:["What does your sleep look like on a typical night — falling asleep, staying asleep, waking?","Do you find your mind very active at bedtime, or is it more physical restlessness or sensory discomfort?","How does a bad night of sleep affect your mood, focus, and sensory tolerance the next day?"],adult:["Can you walk me through your typical sleep pattern — onset latency, duration, quality, and waking?","Are sensory factors playing a role — light, noise, temperature sensitivity?","What is the downstream impact of poor sleep — mood, sensory threshold, cognitive capacity, regulation?"]}},
+  {refs:["Eating disorder","ASD","Anxiety"],feats:["Eating difficulties","Sensory sensitivities","Rigid thinking / inflexibility","Anxiety / worry"],title:"ARFID vs restrictive eating disorder",rationale:"Sensory-based food avoidance in ASD differs from fear-driven restriction or body image concerns — distinguishing these informs treatment.",q:{child:["What drives food refusal — texture, smell, appearance, temperature, or something else?","Is there any concern about weight, calories, or body image, or is it purely about sensory experience?","How broad is the diet, and has it narrowed over time?"],adolescent:["When you avoid foods, what is the experience that drives that — is it sensory, a fear of something happening, or something about how your body looks?","Has your relationship with food always been this way, or has it changed at a particular point?","Is there a fear of weight gain, or is the avoidance entirely about what eating feels like?"],adult:["Can you help me understand what drives your food restrictions — is it sensory aversion, fear of a consequence like choking or illness, or concern about body weight or shape?","Has this always been present, or did it develop at a particular stage?","Has the restriction caused medical concern — weight, nutrition, or physical health?"]}},
+  {refs:["ASD","ADHD","Depression","Anxiety","PTSD / trauma","Personality disorder"],feats:["Substance use","Emotional dysregulation","Anxiety / worry","Sensory sensitivities"],title:"Substance use — function and risk",rationale:"Substance use often serves a regulatory function in neurodivergent presentations — understanding the function informs risk and treatment.",q:{child:[],adolescent:["Can you tell me about your use of alcohol or other substances — how often and in what situations?","Do you find substances help you manage social situations, sensory experiences, or anxiety?","Has use increased during particularly stressful or demanding periods?"],adult:["Can you walk me through your current use of alcohol or other substances?","Does substance use serve a function — managing anxiety, sensory overwhelm, sleep, or social ease?","Is there a pattern to when use increases — stress, social demands, specific environments?","Have you tried to reduce use, and what has that been like?"]}}
+];
+
+const DIFFS = {
+  "ASD":[{title:"ADHD as differential or co-occurring",badge:"b-diff",q:{child:["Is the inattention consistent across all activities, or only low-interest ones?","Does your child seek novelty and stimulation, or sameness and predictability?","Are executive difficulties worse under social demands, or across all structured tasks?"],adolescent:["Do you lose focus broadly, or mainly when something lacks personal interest or relevance?","Do you crave novelty and stimulation, or do you prefer consistency and routine?","Do you act impulsively in social situations, or do you tend to withdraw and observe?"],adult:["Is your attention difficulty better understood as interest-based rather than capacity-based?","Do you experience impulsivity as a feature, or is your presentation more characterised by rigidity and routine?","Have stimulant medications been tried, and what was the effect on your core presentation?"]}},{title:"Anxiety as differential or co-occurring",badge:"b-diff",q:{child:["Does your child's distress ease in familiar, predictable, low-demand environments?","Is anxiety driven by social confusion and unpredictability, or more generalised worry?","Does your child worry about specific outcomes, or is distress more about sensory or social overwhelm?"],adolescent:["Does your anxiety ease significantly when you're in a familiar environment with no social demands?","Is your anxiety about specific feared outcomes, or more about unpredictability and not knowing what to expect?","Do you think anxiety is driving your social difficulties, or is it the other way around?"],adult:["Is anxiety a primary presentation, or does it appear secondary to navigating an environment not designed for how you process the world?","Does anxiety reduce in controlled, predictable environments even without therapeutic intervention?","Do you experience generalised worry, or is distress specifically tied to social demands and unpredictability?"]}},{title:"Depression and burnout",badge:"b-diff",q:{child:["Has there been a decline in your child's capacity over time — things they used to manage that they can no longer sustain?","Is the low mood pervasive, or does it ease in preferred, low-demand contexts?","Has your child lost interest in their specific areas of interest — a potential indicator of significant mood impact?"],adolescent:["Has there been a period where you've just stopped being able to keep up — socially, at school, with your interests?","Is your current low mood a change from a previous baseline, or has it always been present?","Have you lost engagement with your specific interests — or are they still a source of genuine enjoyment?"],adult:["Is your current presentation best understood as a depressive episode, or as collapse following prolonged masking and high demand?","Has your capacity to engage with your areas of interest been affected — a meaningful indicator of mood impact in ASD?","What was your functional baseline before this period, and what has changed?"]}}],
+  "ADHD":[{title:"ASD as differential or co-occurring",badge:"b-diff",q:{child:["Does your child prefer sameness and routine, or do they thrive on variety and novelty?","Are social difficulties about not knowing how to connect, or about not being motivated to?","Does your child experience sensory sensitivities that affect daily functioning?"],adolescent:["Do you prefer things to stay the same, or do you get bored easily and seek change?","When social situations are hard, is it because you don't know what to do, or because you just don't want to be there?","Do sensory experiences — sounds, textures, light — affect you more than they seem to affect others?"],adult:["Do you experience marked sensory sensitivities alongside your attention difficulties?","Is your social difficulty driven by impulsivity and dysregulation, or by confusion about social norms and cues?","Do you have a strong preference for routine and sameness, or do you seek stimulation and variety?"]}},{title:"Anxiety as differential or co-occurring",badge:"b-diff",q:{child:["Are the attention difficulties present across all settings, or mainly in high-demand or anxious states?","Is your child's mind busy with worries, or with distracting thoughts unrelated to fear?","Does anxiety worsen the attention difficulties, or are they independent?"],adolescent:["Does anxiety make your attention difficulties worse, or do they feel like separate things?","When you're in a low-stress environment doing something you enjoy, does your attention improve significantly?","Is the mental busyness more about worry, or more about jumping between thoughts and ideas?"],adult:["Is your mind busy with anxious content, or with distracting and rapidly shifting thoughts unrelated to worry?","Does your attention profile improve in low-anxiety, high-interest contexts?","Have you found that treating anxiety has had a meaningful effect on attention?"]}},{title:"Mood as differential or co-occurring",badge:"b-diff",q:{child:["Has the attention difficulty always been present, or did it emerge or worsen alongside a change in mood?","Does your child have periods of very high energy and low sleep alongside periods of low mood?","Is the emotional dysregulation rapid and context-driven, or more sustained and pervasive?"],adolescent:["Has your attention always been this way, or has it worsened during a period of low mood or stress?","Do you have periods of very high energy, reduced need for sleep, or feeling unusually elevated — followed by crashes?","Is your emotional reactivity rapid and short-lived, or does it tend to persist?"],adult:["Has a mood disorder been ruled out as a primary driver of attention and executive difficulties?","Do you experience cyclical periods of heightened energy, reduced sleep need, or inflated confidence alongside low periods?","Is your emotional dysregulation brief and reactive — typical of ADHD — or more sustained and pervasive?"]}}],
+  "Depression":[{title:"ASD / neurodevelopmental as context",badge:"b-diff",q:{child:["Were there pre-existing developmental differences — social, sensory, learning — before the mood change?","Is the depression emerging in the context of school demands, social confusion, or sensory overload?","Has your child ever been assessed for ASD or ADHD?"],adolescent:["Do you think your depression is connected to feeling different, not fitting in, or having to work harder than others to manage daily life?","Were there signs of social or sensory differences before the mood difficulties began?","Do you think there might be an underlying reason for why life feels harder for you than for others?"],adult:["Do you think your depression is best understood as a primary mood disorder, or as a consequence of years of masking, misfit, or unrecognised neurodivergence?","Were there significant difficulties in childhood — social, sensory, learning — that were never adequately explained?","Has previous treatment for depression been effective, or has it only partially addressed your presentation?"]}},{title:"Bipolar — ruling out",badge:"b-diff",q:{child:["Has your child ever had periods of unusually high energy, little need for sleep, or grandiose thinking?","Are the mood shifts gradual or rapid — within hours, days, or weeks?","Is there a family history of bipolar disorder?"],adolescent:["Have you ever experienced periods of feeling unusually energised, needing very little sleep, or feeling like you can do anything?","Do your moods tend to cycle — low for a period, then higher or more irritable for a period?","Is there a family history of bipolar disorder?"],adult:["Have you experienced discrete periods of elevated or irritable mood with reduced need for sleep, increased energy, or inflated self-esteem?","How long do your depressive episodes typically last, and is there a consistent pattern?","Is there a personal or family history of mania, hypomania, or bipolar disorder?"]}},{title:"Trauma as contributing factor",badge:"b-diff",q:{child:["Has your child experienced significant losses, adverse experiences, or changes in their environment?","Is the low mood preceded by or associated with specific memories, people, or places?","Does your child experience intrusive thoughts or nightmares alongside the low mood?"],adolescent:["Has there been something that happened that you think contributed to how you're feeling?","Do you have intrusive memories, nightmares, or feelings that come up unexpectedly and feel linked to past experiences?","Is the low mood fairly constant, or does it spike in response to specific triggers?"],adult:["Is there a trauma history that you think meaningfully contributes to your current presentation?","Do you experience intrusive content — memories, flashbacks, somatic responses — alongside low mood?","Have previous treatments addressed trauma as well as depression, or focused primarily on mood?"]}}],
+  "Anxiety":[{title:"ASD as context for anxiety",badge:"b-diff",q:{child:["Is your child's anxiety driven by social confusion and unpredictability, or by specific feared outcomes?","Does anxiety reduce significantly in environments that are familiar and low-demand?","Are there sensory components to your child's anxiety — certain environments being intolerable?"],adolescent:["Is your anxiety mainly about social situations, and if so — is it about what others think, or about not knowing what's expected?","Does anxiety ease substantially in familiar, predictable environments?","Are sensory experiences — noise, crowds, unpredictability — a significant driver of your anxiety?"],adult:["Is your anxiety contextually tied to social demands, unpredictability, and sensory overload rather than generalised threat?","Do you find that removing those specific stressors produces significant relief, even without formal treatment?","Have you always experienced the world as more overwhelming than others seem to — sensorially, socially, cognitively?"]}},{title:"OCD as differential",badge:"b-diff",q:{child:["Are there specific intrusive thoughts that drive repetitive behaviours — or are the behaviours more about comfort and routine?","Does your child recognise the feared thoughts as excessive or irrational?","How much time do compulsions take up, and how distressing is it when they're disrupted?"],adolescent:["Are there specific intrusive thoughts — fears about harm, contamination, or doubt — that drive the anxiety?","Do you engage in mental or behavioural rituals to manage those thoughts?","Do the rituals provide relief, or do they temporarily ease distress before the cycle starts again?"],adult:["Are there ego-dystonic intrusive thoughts driving compulsive behaviour — thoughts that feel foreign and unacceptable?","Is the anxiety organised around specific feared outcomes and the rituals designed to neutralise them?","How much time per day is consumed by obsessions and compulsions, and how does this affect functioning?"]}},{title:"PTSD as differential",badge:"b-diff",q:{child:["Is there a trauma history that preceded the onset of anxiety?","Is the anxiety evenly distributed across situations, or clustered around specific reminders?","Does your child show hypervigilance, avoidance, or intrusive re-experiencing alongside anxiety?"],adolescent:["Is there something that happened that you think triggered the anxiety, or did it come on without a clear reason?","Is your anxiety worse in situations that remind you of something difficult that occurred?","Do you experience physical reactions — heart racing, freezing — in response to specific triggers?"],adult:["Is there a trauma history that is plausibly connected to the onset or maintenance of the anxiety?","Is the anxiety triggered or worsened by specific cues associated with past experiences?","Do you experience hypervigilance, avoidance, or intrusive re-experiencing alongside the anxiety?"]}}],
+  "PTSD / trauma":[{title:"ASD as contributing factor",badge:"b-diff",q:{child:["Were social and emotional difficulties present before the identified trauma exposure?","Is your child more vulnerable to being overwhelmed — sensorially, socially — in ways that might amplify trauma impact?","Has the developmental history been reviewed in the context of the trauma presentation?"],adolescent:["Do you think there are things about how you process the world — socially, sensorially — that made the experience more impactful or harder to recover from?","Were there difficulties before what happened that have never fully been explained?","Do you find that trauma responses are triggered by sensory or environmental cues in addition to social or emotional ones?"],adult:["Is there a neurodevelopmental profile that may have increased your vulnerability to the trauma or complicated recovery?","Were there pre-existing social, sensory, or regulatory difficulties that pre-date the identified trauma?","Has previous trauma therapy accounted for or adapted to a possible neurodevelopmental profile?"]}},{title:"Dissociation — extent and type",badge:"b-diff",q:{child:["Does your child seem to zone out or go somewhere else during or after distressing situations?","Is your child's memory patchy around difficult events?","Does your child sometimes seem unaware of injuries or physical states?"],adolescent:["Do you ever feel detached from yourself — like you're watching yourself from outside?","Do you ever lose time or find yourself somewhere without knowing how you got there?","Do things around you sometimes feel unreal, distant, or dreamlike?"],adult:["Do you experience depersonalisation — feeling detached from yourself or your body — or derealisation — the world feeling unreal?","Do you have gaps in memory or find yourself somewhere without being able to account for how you got there?","Is dissociation a coping response to distress, or is it more pervasive and outside your control?"]}},{title:"Complex trauma vs single-incident PTSD",badge:"b-diff",q:{child:["Was this a single event, or has your child experienced multiple adverse experiences across development?","Are difficulties pervasive — across functioning, relationships, and identity — or more circumscribed?","Has early attachment or family environment been affected by adverse experiences?"],adolescent:["Was this a single traumatic event, or have there been multiple difficult experiences across your life?","Do the difficulties feel like they touch everything — how you see yourself, relationships, your sense of safety — or are they more specific?","How do you understand yourself in relation to what happened — has it affected your identity?"],adult:["Is the trauma best understood as a single-incident event or as repeated, developmental, or relational trauma?","Do difficulties extend across identity, relationships, affect regulation, and self-concept — consistent with complex trauma?","Has previous treatment approached this as single-incident PTSD, and has that fully accounted for your presentation?"]}}],
+  "OCD":[{title:"ASD as differential or co-occurring",badge:"b-diff",q:{child:["Are the routines and rituals ego-syntonic — welcomed and comforting — or experienced as distressing and intrusive?","Are the behaviours about achieving sameness and predictability, or about preventing feared outcomes?","Is there a sensory component to the rituals — things needing to feel right or complete?"],adolescent:["Do your rituals feel like a natural part of how you operate, or like something you're compelled to do against your will?","Is there a specific feared consequence, or is it more that things feel wrong or incomplete without the routine?","Do you experience sensory components — things needing to feel a certain way — as part of the rituals?"],adult:["Are your rituals and routines ego-syntonic expressions of a need for sameness, or ego-dystonic compulsions driven by intrusive thoughts?","Is the function of the behaviour to neutralise a feared outcome, or to achieve a sense of completeness and order?","Is there a developmental history of social, sensory, or communication differences consistent with ASD?"]}},{title:"Anxiety as differential",badge:"b-diff",q:{child:["Are there non-OCD anxiety triggers — social, separation, generalised — alongside the obsessional features?","Does anxiety ease after completing the ritual, or does it persist and find new targets?","Is the anxiety organised around specific themes, or more diffuse?"],adolescent:["Is the anxiety confined to obsessional themes, or do you experience more generalised worry and anxiety in other areas?","After completing a ritual, does the relief last, or does the anxiety quickly return to find another trigger?","Do you notice the OCD targeting different themes or content over time?"],adult:["Is this presentation best understood as OCD, or as anxiety with reassurance-seeking and avoidance features?","Does the anxiety remit after rituals, or is there a broader anxiety presentation that persists independently?","Is there a clear obsessional quality — intrusive, ego-dystonic thoughts — or is the anxiety more diffuse?"]}},{title:"Tic disorders and body-focused behaviours",badge:"b-diff",q:{child:["Does your child engage in repetitive movements or sounds that feel involuntary — different from the rituals?","Are there body-focused behaviours — skin picking, hair pulling — alongside or separate from OCD?","How does your child experience tics if present — as controllable, semi-controllable, or involuntary?"],adolescent:["Do you experience urges to move, make sounds, or repeat physical actions that feel separate from your OCD?","Are there body-focused repetitive behaviours — picking, pulling, biting — that occur outside of OCD rituals?","Do any of these feel more involuntary than others — like something building that needs release?"],adult:["Is there a history of tic disorder or Tourette syndrome alongside OCD?","Are there body-focused repetitive behaviours — excoriation, trichotillomania — that occur independently from OCD rituals?","How does the compulsive quality differ across OCD rituals and any body-focused behaviours?"]}}],
+  "Eating disorder":[{title:"ARFID vs restrictive eating disorder",badge:"b-diff",q:{child:["Is food refusal driven by texture, smell, or appearance — or by fear of weight gain or body image concerns?","Has the restricted diet always been present, or did it develop alongside a change in body image?","Is there any expressed concern about calories, weight, or appearance?"],adolescent:["When you avoid foods, what is driving that — is it how they feel, a fear of something bad happening, or concern about your weight or body?","Has your relationship with food always involved restrictions, or did something change at a particular point?","Do you have thoughts about your body size or shape that influence what you eat?"],adult:["Can you help me understand the primary driver of food restriction — sensory aversion, fear of a medical consequence, or concern about weight and shape?","Has this always been part of your experience, or is restriction a more recent development?","Is body image distortion present, or is the avoidance purely sensory or phobia-based?"]}},{title:"ASD — sensory eating profile",badge:"b-diff",q:{child:["Is your child's diet restricted to foods of a particular texture, temperature, or colour?","Does your child show distress — not just preference — around non-preferred foods?","Are the food restrictions consistent and long-standing, or do they shift?"],adolescent:["Are there specific sensory qualities — texture, smell, temperature — that make certain foods intolerable rather than just unpreferred?","Has this always been your experience of food, or has it developed more recently?","Do you eat a consistent set of preferred foods, or does the restriction shift over time?"],adult:["Are your food restrictions primarily organised around sensory properties — texture, smell, temperature, appearance?","Has this been a lifelong pattern, or has it developed or worsened at a particular stage?","Does eating in unfamiliar settings or with unfamiliar foods produce significant distress?"]}},{title:"Mood and anxiety as maintaining factors",badge:"b-diff",q:{child:["Does your child's eating worsen during periods of stress, change, or low mood?","Is there a connection between anxiety levels and food restriction or avoidance?","Does your child express hopelessness or low mood alongside eating difficulties?"],adolescent:["Do you notice your eating becomes more restricted or difficult when you're feeling low or anxious?","Is food a way of feeling in control when other things feel unmanageable?","How are you feeling about yourself and your life beyond the eating difficulties?"],adult:["Is food restriction or compensatory behaviour serving an emotion regulation function?","Does the eating difficulty worsen during periods of mood instability, stress, or anxiety?","How do you understand the relationship between your mood, sense of control, and your relationship with food?"]}}],
+  "Personality disorder":[{title:"ASD as differential",badge:"b-diff",q:{child:[],adolescent:["Have you always found social situations confusing rather than threatening — not knowing the rules rather than fearing rejection?","Is your sense of identity unstable, or does it feel consistent but perhaps narrower or more focused than others?","Do you experience social difficulties as confusion, or as intense fear of abandonment and rejection?"],adult:["Is identity instability a feature of your presentation, or do you have a consistent sense of self that others simply don't understand or accept?","Are your relational difficulties driven by confusion about social norms and expectations, or by fear of abandonment and intense emotional reactivity?","Was there a developmental history of social, sensory, or communication differences that pre-date the personality features?"]}},{title:"Trauma as underlying driver",badge:"b-diff",q:{child:[],adolescent:["Is there a significant trauma history that you think shapes how you relate to others and yourself?","Do the patterns in your relationships feel connected to early experiences of loss, abuse, or unpredictability?","Have therapists addressed trauma as part of understanding your personality difficulties?"],adult:["Is there a complex trauma history that meaningfully underlies the personality presentation?","Do the relational patterns — fear of abandonment, idealisation, devaluation — feel connected to early attachment experiences?","Has previous treatment addressed trauma as foundational to the personality features, or treated them as separate?"]}},{title:"Mood disorder as differential",badge:"b-diff",q:{child:[],adolescent:["Do your moods shift rapidly in response to interpersonal events — within hours — or do they persist for days or weeks independently?","Is there a clear relationship between your emotional state and what's happening in your relationships?","Have you experienced discrete periods of elevated mood, reduced sleep need, or significantly increased energy?"],adult:["Is the emotional dysregulation rapid and reactive — shifting within hours in response to interpersonal cues — or more sustained and independent of events?","Is there a pattern of discrete mood episodes — depressive or hypomanic — distinct from your baseline reactivity?","Has a mood disorder been adequately considered and ruled out in previous assessments?"]}}],
+  "Learning difficulties":[{title:"ASD and ADHD as co-occurring",badge:"b-diff",q:{child:["Are learning difficulties accompanied by social, sensory, or behavioural features consistent with ASD or ADHD?","Does your child have a spiky profile — areas of significant strength alongside areas of difficulty?","Is the learning difficulty best explained by a processing difference, attention, or language-based profile?"],adolescent:["Do you think there are other reasons beyond the learning difficulty that make school challenging — attention, social demands, sensory?","Is your profile uneven — things you're very good at alongside things that are very hard?","Have assessors considered ADHD or ASD as part of understanding your learning profile?"],adult:["Is the learning difficulty best understood in isolation, or as part of a broader neurodevelopmental profile?","Do you have a markedly uneven cognitive profile — areas of high ability alongside areas of significant difficulty?","Have ADHD or ASD been considered as part of your assessment history?"]}},{title:"Specific learning disorders",badge:"b-diff",q:{child:["Is the difficulty primarily in reading — decoding, fluency, comprehension?","Is written expression disproportionately difficult relative to verbal ability?","Are there difficulties with numerical reasoning or mathematical computation?"],adolescent:["Is reading — especially decoding unfamiliar words — significantly harder than other tasks?","Do you find written expression much harder than expressing yourself verbally?","Are there specific subjects — particularly maths — where difficulty feels qualitatively different?"],adult:["Have specific reading, writing, or mathematical difficulties been formally identified?","Is there a discrepancy between your verbal ability and your written or reading performance?","Did you develop compensatory strategies in school that masked the difficulties at the time?"]}},{title:"Intellectual disability as differential",badge:"b-diff",q:{child:["Are difficulties present across all areas of learning, or specific to particular domains?","How does your child's adaptive functioning — self-care, communication, daily living — compare to same-age peers?","Has a full cognitive assessment been completed, and what did it indicate?"],adolescent:["Are the difficulties broad across all areas, or specific to particular subjects or tasks?","How do you manage day-to-day tasks outside of school — planning, organising, self-care?","Has previous cognitive testing given a full picture of your intellectual profile?"],adult:["Is the learning profile consistent with a specific learning disorder, or more consistent with a generalised intellectual disability?","How does adaptive functioning — independent living, occupational functioning — compare to overall intellectual presentation?","Has a comprehensive cognitive assessment been completed?"]}}],
+  "Behavioural concerns":[{title:"ASD and ADHD as underlying drivers",badge:"b-diff",q:{child:["Is the behaviour driven by sensory overload, social confusion, or demand avoidance rather than wilful non-compliance?","Does the behaviour function as communication of distress rather than manipulation or defiance?","Are there features of ASD or ADHD that, if addressed, would be likely to reduce the behavioural difficulties?"],adolescent:["Do you understand why the behaviours happen — is it a build-up of something, a response to something specific?","Do you feel like others interpret your behaviour as bad when it's more about being overwhelmed or not coping?","Have any assessors looked at whether ADHD or ASD might explain some of the behaviour?"],adult:["Is the behaviour best understood as volitional, or as driven by executive dysfunction, sensory overload, or emotional dysregulation?","Has a neurodevelopmental assessment been considered to contextualise the behavioural presentation?","What function does the behaviour serve — escape, communication, regulation, or something else?"]}},{title:"Trauma as underlying driver",badge:"b-diff",q:{child:["Is there a trauma history that meaningfully predates or coincides with the onset of behaviours?","Are the behaviours clustered around specific people, places, or situations consistent with trauma triggers?","Has the behaviour been understood as a trauma response rather than a conduct problem?"],adolescent:["Is there something that happened that you think is connected to how you're behaving now?","Do the behaviours make sense as a response to something difficult — even if others don't see it that way?","Have assessors or therapists explored trauma as a possible driver of the behavioural difficulties?"],adult:["Is there a trauma history that plausibly underlies the behavioural patterns?","Have the behaviours been understood in terms of their function as trauma responses?","Has treatment addressed trauma as primary, or focused primarily on the behaviour itself?"]}},{title:"Mood and affect as driver",badge:"b-diff",q:{child:["Is the behaviour worse during particular mood states — irritable, low, elevated?","Has there been a change in mood alongside the behavioural escalation?","Does your child's behaviour improve significantly during periods of better mood and lower stress?"],adolescent:["Do the behaviours cluster around times when you're feeling low, irritable, or dysregulated?","Is there a mood component that you think drives a lot of the behaviour?","Does the behaviour ease when your mood is more stable?"],adult:["Is the behavioural presentation mood-driven — worsening during depressive, hypomanic, or dysregulated states?","Has a mood disorder been considered and assessed as part of the formulation?","Does the behaviour track the mood — improving when mood is stable and worsening during episodes?"]}}],
+  "Burnout":[{title:"Depression as differential or complication",badge:"b-diff",q:{child:[],adolescent:["Is what you're experiencing a change from your previous baseline, or has this always been how you feel?","Is there anything that temporarily restores energy or enjoyment — even briefly — or does nothing help?","Do you have thoughts of self-harm or not wanting to be here?"],adult:["Is your presentation best understood as burnout — collapse following sustained demand — or as a depressive episode?","Does removing the high-demand stressors produce meaningful improvement, or does low mood persist regardless?","Have you experienced this level of low mood in previous periods, unrelated to external demand?"]}},{title:"ASD burnout — masking load",badge:"b-diff",q:{child:[],adolescent:["How much of your day involves performing — acting in ways that aren't natural to you in order to get by?","Has there been a sustained period of high social, academic, or sensory demand before this point?","What has been the first thing to drop — what have you stopped being able to sustain?"],adult:["How long have you been masking or performing at the level that preceded this collapse?","Is there a specific demand — occupational, relational, social — that has been the primary driver of the burnout?","What does recovery require — is it rest alone, or does it require a fundamental change in environment or demand?"]}},{title:"Medical and physical contributors",badge:"b-diff",q:{child:[],adolescent:["Has your physical health been checked recently — thyroid, iron, vitamin D, sleep disorders?","Are there physical symptoms alongside the fatigue and low capacity — pain, headaches, gut issues?","Has a GP been involved in assessing whether there is a medical contribution?"],adult:["Has a recent medical review excluded physical contributors — thyroid, iron deficiency, sleep disorder, autoimmune?","Are there comorbid physical health conditions that interact with or amplify the burnout?","Has your GP been involved, and has a physical workup been completed?"]}}],
+  "Giftedness":[{title:"Twice-exceptionality — ASD and giftedness",badge:"b-diff",q:{child:["Does your child show intense, narrow interests alongside the intellectual giftedness?","Are there social difficulties that go beyond introversion — confusion about social norms, sensory sensitivity?","Is there asynchrony between intellectual ability and emotional or social maturity?"],adolescent:["Do you think there might be more going on beyond giftedness — differences in how you process the social world, sensory experience, or routine?","Have assessors considered ASD as part of your profile, or has giftedness been the primary frame?","Are there things in daily life — socially, sensorially, emotionally — that feel consistently harder than your intellectual ability would predict?"],adult:["Is giftedness the primary explanatory frame, or does your profile include features consistent with ASD or ADHD?","Have previous assessors considered twice-exceptionality in understanding your presentation?","Are there areas of significant difficulty that feel inconsistent with your intellectual ability?"]}},{title:"Twice-exceptionality — ADHD and giftedness",badge:"b-diff",q:{child:["Does your child's intellectual ability mask attention difficulties in stimulating tasks?","Are there areas of sustained inattention and disorganisation that co-exist with the intellectual ability?","Has giftedness been used to explain away ADHD features?"],adolescent:["Do you find that your intelligence gets you through but attention and organisation are consistently harder than they should be?","Is there a pattern of high performance in high-interest areas and significant underperformance in others?","Has ADHD been considered alongside giftedness in understanding your profile?"],adult:["Does intellectual ability compensate for executive and attention difficulties, masking their severity?","Is there a significant performance gap between your intellectual potential and your actual functioning in structured or low-interest contexts?","Has ADHD been formally assessed as part of your profile?"]}},{title:"Social and emotional needs",badge:"b-diff",q:{child:["How does your child relate to same-age peers — is the difficulty finding common ground, or is it social confusion and difference?","Is there existential or moral precocity — concerns about fairness, death, meaning — that creates distance from peers?","How is your child's emotional intensity managed at home and school?"],adolescent:["Do you relate more easily to older people or those with similar interests than to same-age peers?","Are you aware of thinking about things — fairness, meaning, the future — at a level that feels different from most people you know?","How do you manage the emotional intensity that can come with giftedness — perfectionism, overexcitability?"],adult:["Has your intellectual difference created social difficulties across your life — feeling out of step, unseen, or unable to connect?","Are there features of overexcitability — emotional, intellectual, imaginational — that create difficulty in relationships or daily life?","How has giftedness shaped your occupational and relational trajectory?"]}}]
+};
+
+const RISK_FLAGS = [
+  {feats:["Low mood / depression","Trauma history","Emotional dysregulation"],title:"Suicide and self-harm risk",q:{child:["Has your child said anything about wanting to hurt themselves, or not wanting to be here?","Have you noticed any self-harm, or signs that your child has been hurting themselves?","Does your child express hopelessness — that things won't get better?"],adolescent:["I want to ask directly — have you had any thoughts of hurting yourself or not wanting to be alive?","Have you engaged in any self-harm, and if so can you tell me about that?","How hopeful do you feel about the future at the moment?"],adult:["I want to ask directly — are you having any thoughts of self-harm or suicide?","Have you engaged in any self-harm behaviour?","How hopeful do you feel about the future, and do you have any plans or intentions to act on thoughts of suicide?"]}},
+  {feats:["Psychotic features","Substance use","Dissociation"],title:"Safety and reality testing",q:{child:["Is your child currently safe at home and at school?","Is your child able to distinguish what is real from what isn't?","Are there concerns about your child's safety that need to be addressed before we continue?"],adolescent:["Are you currently safe?","Are you able to tell the difference between what's real and what isn't at the moment?","Is there anyone around you who is causing harm or who you feel unsafe with?"],adult:["Are you currently safe?","Do you feel you have a clear grasp on what is real at the moment?","Are there current safety concerns — from yourself or others — that need to be addressed?"]}}
+];
+
+// ════════════════════════════════════════════════════════════
+// UI HELPERS
+// ════════════════════════════════════════════════════════════
+function ageKey() { return age === "Child (3–12)" ? "child" : age === "Adolescent (13–17)" ? "adolescent" : "adult"; }
+
+function renderAge() {
+  const r = document.getElementById('age-row'); r.innerHTML = '';
+  AGES.forEach(a => { const b = document.createElement('button'); b.className = 'abtn' + (a === age ? ' on' : ''); b.textContent = a; b.onclick = () => { age = a; renderAge(); }; r.appendChild(b); });
+}
+function renderRefChips() {
+  const g = document.getElementById('ref-chips'); g.innerHTML = '';
+  REFS.forEach(f => { const d = document.createElement('div'); d.className = 'chip' + (selRef.has(f) ? ' on-ref' : ''); d.textContent = f; d.onclick = () => { selRef.has(f) ? selRef.delete(f) : selRef.add(f); renderRefChips(); }; g.appendChild(d); });
+}
+function renderFeatChips() {
+  const g = document.getElementById('feat-chips'); g.innerHTML = '';
+  FEATS.forEach(f => { const d = document.createElement('div'); d.className = 'chip' + (selFeat.has(f) ? ' on-feat' : ''); d.textContent = f; d.onclick = () => { selFeat.has(f) ? selFeat.delete(f) : selFeat.add(f); renderFeatChips(); }; g.appendChild(d); });
+}
+function clearAll() { selRef.clear(); selFeat.clear(); renderRefChips(); renderFeatChips(); document.getElementById('output').innerHTML = ''; }
+
+// ════════════════════════════════════════════════════════════
+// CARD BUILDING
+// ════════════════════════════════════════════════════════════
+function buildCardData(qs, cssClass, badgeClass, badgeLabel, title, rationale) {
+  const k = ageKey();
+  const defaultQs = Array.isArray(qs) ? qs : (qs[k] || []);
+  if (!defaultQs.length) return null;
+  return { cssClass, badgeClass, badgeLabel, title, rationale, questions: getEffectiveQuestions(title, defaultQs), _section: null };
+}
+
+function makeCard(cd, ci) {
+  const div = document.createElement('div'); div.className = 'card ' + cd.cssClass;
+  const head = document.createElement('div'); head.className = 'card-head';
+  head.innerHTML = `<span class="badge ${cd.badgeClass}">${cd.badgeLabel}</span><span class="ctitle">${cd.title}</span>`;
+  const tag = document.createElement('span'); tag.id = 'tag-' + ci;
+  const k = cardKey(cd.title, ageKey());
+  tag.className = 'custom-tag'; tag.textContent = editCache[k] ? 'customised' : '';
+  head.appendChild(tag); div.appendChild(head);
+  if (cd.rationale) { const p = document.createElement('p'); p.className = 'cdesc'; p.textContent = cd.rationale; div.appendChild(p); }
+  const ul = document.createElement('ul'); ul.className = 'qlist';
+  cd.questions.forEach((q, qi) => ul.appendChild(makeQItem(cd, ci, q, qi, ul)));
+  div.appendChild(ul);
+  const addRow = document.createElement('div'); addRow.className = 'add-row';
+  const inp = document.createElement('input'); inp.type = 'text'; inp.className = 'add-input'; inp.placeholder = 'Add a question…';
+  const addBtn = document.createElement('button'); addBtn.className = 'add-btn'; addBtn.textContent = 'Add';
+  addBtn.onclick = async () => {
+    const v = inp.value.trim(); if (!v) return;
+    cardData[ci].questions.push(v); inp.value = '';
+    ul.appendChild(makeQItem(cd, ci, v, cardData[ci].questions.length - 1, ul));
+    await saveEdit(cardKey(cd.title, ageKey()), cardData[ci].questions);
+    markTag(ci, cd.title);
+  };
+  inp.addEventListener('keydown', e => { if (e.key === 'Enter') addBtn.click(); });
+  addRow.appendChild(inp); addRow.appendChild(addBtn); div.appendChild(addRow);
+  return div;
+}
+
+function makeQItem(cd, ci, q, qi, ul) {
+  const li = document.createElement('li'); li.className = 'qitem';
+  const arrow = document.createElement('span'); arrow.className = 'qarrow'; arrow.textContent = '→';
+  const text = document.createElement('span'); text.className = 'qtext'; text.textContent = q;
+  const btns = document.createElement('div'); btns.className = 'qbtns';
+  const editBtn = document.createElement('button'); editBtn.className = 'qbtn'; editBtn.textContent = 'Edit';
+  const delBtn = document.createElement('button'); delBtn.className = 'qbtn del'; delBtn.textContent = 'Delete';
+  let editing = false;
+  editBtn.onclick = async () => {
+    if (!editing) {
+      editing = true;
+      const ta = document.createElement('textarea'); ta.className = 'qedit'; ta.value = cardData[ci].questions[qi]; ta.rows = 2;
+      ta.oninput = () => { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 'px'; };
+      text.style.display = 'none'; li.insertBefore(ta, btns); editBtn.textContent = 'Save';
+      setTimeout(() => { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }, 0);
+    } else {
+      editing = false;
+      const ta = li.querySelector('.qedit');
+      const newVal = ta.value.trim() || cardData[ci].questions[qi];
+      cardData[ci].questions[qi] = newVal; text.textContent = newVal;
+      ta.remove(); text.style.display = ''; editBtn.textContent = 'Edit';
+      await saveEdit(cardKey(cd.title, ageKey()), cardData[ci].questions);
+      markTag(ci, cd.title);
+    }
+  };
+  delBtn.onclick = async () => {
+    cardData[ci].questions.splice(qi, 1); li.remove();
+    if (cardData[ci].questions.length === 0) {
+      await deleteEdit(cardKey(cd.title, ageKey()));
+    } else {
+      await saveEdit(cardKey(cd.title, ageKey()), cardData[ci].questions);
+    }
+    markTag(ci, cd.title);
+  };
+  btns.appendChild(editBtn); btns.appendChild(delBtn);
+  li.appendChild(arrow); li.appendChild(text); li.appendChild(btns);
+  return li;
+}
+
+function markTag(ci, title) {
+  const el = document.getElementById('tag-' + ci);
+  if (el) { const k = cardKey(title, ageKey()); el.textContent = editCache[k] ? 'customised' : ''; }
+  updateSavedCount();
+}
+
+// ════════════════════════════════════════════════════════════
+// GENERATE
+// ════════════════════════════════════════════════════════════
+function renderCards() {
+  const out = document.getElementById('output');
+  if (!cardData.length) { out.innerHTML = ''; return; }
+  const summary = [];
+  if (selRef.size) summary.push('Referral: ' + [...selRef].join(', '));
+  if (selFeat.size) summary.push('Features: ' + [...selFeat].join(' · '));
+  out.innerHTML = `<div class="hint">Hover any question to edit or delete it. Add questions at the bottom of each card. All changes save to your shared team database automatically.</div>
+  <div class="toolbar"><span class="tag-list">${summary.join(' &nbsp;|&nbsp; ')}</span><button class="pbtn" onclick="window.print()">Print / save as PDF</button></div>`;
+  let lastSection = null;
+  cardData.forEach((cd, ci) => {
+    if (cd._section && cd._section !== lastSection) {
+      const sh = document.createElement('div'); sh.className = 'sec-head'; sh.textContent = cd._section; out.appendChild(sh); lastSection = cd._section;
+    }
+    out.appendChild(makeCard(cd, ci));
+  });
+}
+
+function generate() {
+  if (selRef.size === 0 && selFeat.size === 0) { document.getElementById('output').innerHTML = '<p class="empty">Please select a referral concern or at least one presenting feature.</p>'; return; }
+  const k = ageKey(); cardData = [];
+  let currentSection = null;
+  function push(cd) { if (!cd) return; if (currentSection) { cd._section = currentSection; currentSection = null; } cardData.push(cd); }
+
+  currentSection = "Referral concern questions";
+  selRef.forEach(ref => { const e = REF_Q[ref]; if (e && e.q[k] && e.q[k].length) push(buildCardData(e.q[k], 'c-ref', 'b-ref', 'Referral concern', e.title, '')); });
+
+  const riskCards = RISK_FLAGS.filter(f => f.feats.some(ft => selFeat.has(ft)) && f.q[k].length > 0);
+  if (riskCards.length) { currentSection = "Risk and safety flags"; riskCards.forEach(f => push(buildCardData(f.q, 'c-risk', 'b-risk', 'Risk flag', f.title, ''))); }
+
+  const flagCards = FLAGS.filter(f => { const rm = selRef.size === 0 || [...selRef].some(r => f.refs.includes(r)); const fm = selFeat.size === 0 || f.feats.some(ft => selFeat.has(ft)); return rm && fm && f.q[k].length > 0; });
+  if (flagCards.length) { currentSection = "Clinical flags to explore"; flagCards.forEach(f => push(buildCardData(f.q, 'c-flag', 'b-flag', 'Clinical flag', f.title, f.rationale))); }
+
+  if (selRef.size) {
+    currentSection = "Differential diagnosis questions";
+    selRef.forEach(ref => { const diffs = DIFFS[ref]; if (!diffs) return; diffs.forEach(d => { if (d.q[k] && d.q[k].length) push(buildCardData(d.q[k], 'c-diff', d.badge, 'Differential', d.title, '')); }); });
+  }
+  renderCards();
+}
+
+// ════════════════════════════════════════════════════════════
+// INIT
+// ════════════════════════════════════════════════════════════
+async function init() {
+  renderAge(); renderRefChips(); renderFeatChips();
+  const stored = localStorage.getItem(LOCALSTORAGE_KEY);
+  if (stored) {
+    try {
+      const { url, key } = JSON.parse(stored);
+      document.getElementById('cfg-url').value = url;
+      document.getElementById('cfg-key').value = key;
+      setStatus('', 'Reconnecting…');
+      await connectDB(url, key);
+    } catch(e) { setStatus('error', 'Saved config invalid — please reconnect'); }
+  } else {
+    setStatus('', 'Not connected');
+  }
+}
+
+init();
+</script>
+</body>
+</html>
